@@ -1,0 +1,132 @@
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
+
+import duckdb
+import polars as pl
+
+
+PROJECT_DIR = Path(__file__).resolve().parents[1]
+DATABASE_PATH = PROJECT_DIR / "data" / "processed" / "signaltrace.duckdb"
+
+
+def save_analysis(
+    drift_results: pl.DataFrame,
+    reference_performance: dict[str, float],
+    current_performance: dict[str, float],
+    reference_rows: int,
+    current_rows: int,
+) -> str:
+    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    run_id = str(uuid4())
+
+    with duckdb.connect(str(DATABASE_PATH)) as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS analysis_runs (
+                run_id VARCHAR PRIMARY KEY,
+                analyzed_at TIMESTAMPTZ NOT NULL,
+                reference_rows INTEGER NOT NULL,
+                current_rows INTEGER NOT NULL,
+                reference_accuracy DOUBLE NOT NULL,
+                reference_precision DOUBLE NOT NULL,
+                reference_recall DOUBLE NOT NULL,
+                reference_f1_score DOUBLE NOT NULL,
+                reference_roc_auc DOUBLE NOT NULL,
+                current_accuracy DOUBLE NOT NULL,
+                current_precision DOUBLE NOT NULL,
+                current_recall DOUBLE NOT NULL,
+                current_f1_score DOUBLE NOT NULL,
+                current_roc_auc DOUBLE NOT NULL
+            )
+            """
+        )
+
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS feature_drift (
+                run_id VARCHAR NOT NULL,
+                feature VARCHAR NOT NULL,
+                feature_type VARCHAR NOT NULL,
+                test VARCHAR NOT NULL,
+                statistic DOUBLE NOT NULL,
+                p_value DOUBLE NOT NULL,
+                adjusted_p_value DOUBLE NOT NULL,
+                drift_detected BOOLEAN NOT NULL
+            )
+            """
+        )
+
+        connection.execute(
+            """
+            INSERT INTO analysis_runs VALUES (
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            )
+            """,
+            [
+                run_id,
+                datetime.now(timezone.utc),
+                reference_rows,
+                current_rows,
+                reference_performance["accuracy"],
+                reference_performance["precision"],
+                reference_performance["recall"],
+                reference_performance["f1_score"],
+                reference_performance["roc_auc"],
+                current_performance["accuracy"],
+                current_performance["precision"],
+                current_performance["recall"],
+                current_performance["f1_score"],
+                current_performance["roc_auc"],
+            ],
+        )
+
+        drift_rows = [
+            (
+                run_id,
+                row["feature"],
+                row["feature_type"],
+                row["test"],
+                row["statistic"],
+                row["p_value"],
+                row["adjusted_p_value"],
+                row["drift_detected"],
+            )
+            for row in drift_results.to_dicts()
+        ]
+
+        connection.executemany(
+            "INSERT INTO feature_drift VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            drift_rows,
+        )
+
+    return run_id
+
+
+def load_recent_analyses(limit: int = 20) -> pl.DataFrame:
+    if not DATABASE_PATH.exists():
+        return pl.DataFrame()
+
+    safe_limit = max(1, min(limit, 100))
+
+    with duckdb.connect(
+        str(DATABASE_PATH),
+        read_only=True,
+    ) as connection:
+        return connection.sql(
+            f"""
+            SELECT
+                run_id,
+                analyzed_at,
+                reference_rows,
+                current_rows,
+                current_accuracy,
+                current_precision,
+                current_recall,
+                current_f1_score,
+                current_roc_auc
+            FROM analysis_runs
+            ORDER BY analyzed_at DESC
+            LIMIT {safe_limit}
+            """
+        ).pl()
