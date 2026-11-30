@@ -50,12 +50,32 @@ def save_analysis(
                 feature_type VARCHAR NOT NULL,
                 test VARCHAR NOT NULL,
                 statistic DOUBLE NOT NULL,
+                effect_size_measure VARCHAR,
+                effect_size DOUBLE,
                 p_value DOUBLE NOT NULL,
                 adjusted_p_value DOUBLE NOT NULL,
                 drift_detected BOOLEAN NOT NULL
             )
             """
         )
+
+        # Add these columns to an existing table while keeping its saved rows.
+        existing_columns = {
+            row[1]
+            for row in connection.execute(
+                "PRAGMA table_info('feature_drift')"
+            ).fetchall()
+        }
+
+        if "effect_size_measure" not in existing_columns:
+            connection.execute(
+                "ALTER TABLE feature_drift ADD COLUMN effect_size_measure VARCHAR"
+            )
+
+        if "effect_size" not in existing_columns:
+            connection.execute(
+                "ALTER TABLE feature_drift ADD COLUMN effect_size DOUBLE"
+            )
 
         connection.execute(
             """
@@ -88,6 +108,8 @@ def save_analysis(
                 row["feature_type"],
                 row["test"],
                 row["statistic"],
+                row.get("effect_size_measure"),
+                row.get("effect_size"),
                 row["p_value"],
                 row["adjusted_p_value"],
                 row["drift_detected"],
@@ -96,7 +118,21 @@ def save_analysis(
         ]
 
         connection.executemany(
-            "INSERT INTO feature_drift VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            """
+            INSERT INTO feature_drift (
+                run_id,
+                feature,
+                feature_type,
+                test,
+                statistic,
+                effect_size_measure,
+                effect_size,
+                p_value,
+                adjusted_p_value,
+                drift_detected
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
             drift_rows,
         )
 

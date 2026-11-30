@@ -1,3 +1,5 @@
+from math import sqrt
+
 from scipy import stats
 import polars as pl
 
@@ -31,6 +33,8 @@ def compare_distributions(
                 "feature_type": "numeric",
                 "test": "Kolmogorov-Smirnov",
                 "statistic": float(result.statistic),
+                "effect_size_measure": "KS distance",
+                "effect_size": float(result.statistic),
                 "p_value": float(result.pvalue),
             }
         )
@@ -45,7 +49,9 @@ def compare_distributions(
         categories = sorted(set(reference_values) | set(current_values))
 
         if len(categories) < 2:
-            statistic, p_value = 0.0, 1.0
+            statistic = 0.0
+            p_value = 1.0
+            effect_size = 0.0
         else:
             counts = [
                 [reference_values.count(category) for category in categories],
@@ -55,12 +61,20 @@ def compare_distributions(
             statistic = float(result.statistic)
             p_value = float(result.pvalue)
 
+            sample_count = sum(sum(row) for row in counts)
+            dimension_factor = min(2 - 1, len(categories) - 1)
+            effect_size = sqrt(
+                statistic / (sample_count * dimension_factor)
+            )
+
         rows.append(
             {
                 "feature": column,
                 "feature_type": "categorical",
                 "test": "Chi-square",
                 "statistic": statistic,
+                "effect_size_measure": "Cramér's V",
+                "effect_size": effect_size,
                 "p_value": p_value,
             }
         )

@@ -1,3 +1,5 @@
+import json
+from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 
@@ -8,20 +10,11 @@ from signaltrace.drift import compare_distributions
 from signaltrace.performance import evaluate_predictions
 from signaltrace.storage import load_recent_analyses, save_analysis
 from signaltrace.tracking import log_analysis
+from signaltrace.validation import REQUIRED_COLUMNS, validate_dataset
 
 
 PROJECT_DIR = Path(__file__).resolve().parent
 SAMPLE_DIR = PROJECT_DIR / "data" / "sample"
-
-REQUIRED_COLUMNS = {
-    "credit_score",
-    "monthly_income",
-    "debt_to_income",
-    "employment_type",
-    "predicted_default_probability",
-    "predicted_default",
-    "actual_default",
-}
 
 st.set_page_config(
     page_title="SignalTrace",
@@ -79,20 +72,14 @@ else:
         st.error(f"Could not read the uploaded CSV files: {error}")
         st.stop()
 
-missing_reference = sorted(REQUIRED_COLUMNS.difference(baseline.columns))
-missing_current = sorted(REQUIRED_COLUMNS.difference(current.columns))
+baseline, reference_errors = validate_dataset(baseline, "Reference")
+current, current_errors = validate_dataset(current, "Current")
+validation_errors = reference_errors + current_errors
 
-if missing_reference or missing_current:
-    if missing_reference:
-        st.error(
-            "The reference dataset is missing: "
-            + ", ".join(missing_reference)
-        )
-    if missing_current:
-        st.error(
-            "The current dataset is missing: "
-            + ", ".join(missing_current)
-        )
+if validation_errors:
+    st.error("Please fix these input data issues:")
+    for error in validation_errors:
+        st.write(f"- {error}")
     st.stop()
 
 try:
@@ -118,9 +105,42 @@ drift_col.metric(
 st.subheader("Feature drift results")
 st.caption(
     "A drift flag uses an adjusted p-value below 0.05. "
-    "It signals a statistical change; it does not by itself mean the model failed."
+    "Effect size describes the magnitude of the distribution difference; "
+    "it is separate from the statistical drift flag."
 )
 st.dataframe(drift_results, use_container_width=True)
+
+numeric_magnitudes = (
+    drift_results
+    .filter(pl.col("feature_type") == "numeric")
+    .select("feature", "effect_size")
+    .drop_nulls()
+)
+
+if not numeric_magnitudes.is_empty():
+    st.subheader("Numeric drift magnitude")
+    st.caption("KS distance ranges from 0 to 1; larger values indicate a bigger difference.")
+    st.bar_chart(
+        numeric_magnitudes,
+        x="feature",
+        y="effect_size",
+    )
+
+categorical_magnitudes = (
+    drift_results
+    .filter(pl.col("feature_type") == "categorical")
+    .select("feature", "effect_size")
+    .drop_nulls()
+)
+
+if not categorical_magnitudes.is_empty():
+    st.subheader("Categorical drift magnitude")
+    st.caption("Cramér’s V ranges from 0 to 1; larger values indicate a bigger difference.")
+    st.bar_chart(
+        categorical_magnitudes,
+        x="feature",
+        y="effect_size",
+    )
 
 st.subheader("Prediction quality")
 st.caption(
@@ -150,6 +170,32 @@ for column, (metric_name, label) in zip(
         f"{current_value:.1%}",
         delta=f"{current_value - reference_value:+.1%}",
     )
+
+report = {
+    "project": "SignalTrace",
+    "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+    "data_source": data_source,
+    "reference_rows": baseline.height,
+    "current_rows": current.height,
+    "drift_results": drift_results.to_dicts(),
+    "reference_performance": reference_performance,
+    "current_performance": current_performance,
+    "performance_delta": {
+        metric: current_performance[metric] - reference_performance[metric]
+        for metric in reference_performance
+    },
+}
+
+report_timestamp = datetime.now(timezone.utc).strftime(
+    "%Y%m%dT%H%M%SZ"
+)
+
+st.download_button(
+    "Download analysis report (JSON)",
+    data=json.dumps(report, indent=2),
+    file_name=f"signaltrace-report-{report_timestamp}.json",
+    mime="application/json",
+)
 
 if st.button("Save this analysis to history"):
     st.session_state.pop("last_mlflow_run_id", None)

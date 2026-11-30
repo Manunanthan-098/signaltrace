@@ -1,21 +1,35 @@
 # SignalTrace
 
-SignalTrace compares reference and current model-prediction data to identify
-feature drift and changes in prediction quality.
+SignalTrace is a local dashboard for comparing reference and current model-prediction data. It helps identify changes in feature distributions and prediction quality.
 
 ## Features
 
 - Compare numeric and categorical feature distributions.
-- Detect numeric drift with the Kolmogorov–Smirnov test.
-- Detect categorical drift with the chi-square test.
-- Adjust multiple feature-test p-values with Benjamini–Hochberg.
+- Measure numeric drift with the Kolmogorov–Smirnov test and categorical drift with the chi-square test.
+- Adjust feature-test p-values with the Benjamini–Hochberg method.
+- Show drift magnitude with KS distance for numeric features and Cramér’s V for categorical features. These scores range from 0 to 1; larger values indicate a greater distribution difference.
 - Compare accuracy, precision, recall, F1 score, and ROC AUC.
+- Validate datasets before analysis.
 - Save analysis history in DuckDB.
 - Track metrics and drift reports in MLflow.
-- Use included synthetic sample data or upload two CSV files.
+- Download an analysis report as JSON.
+- Use the included sample data or upload two CSV files.
 
-A drift flag indicates a statistical change. It does not by itself mean that a
-model has failed.
+A drift flag indicates a statistically significant change based on the adjusted p-value. It does not, by itself, mean the model has failed. Drift magnitude describes the size of the distribution difference and should be interpreted alongside the feature and use case.
+
+## Requirements
+
+- Python
+- The packages listed in `requirements.txt`
+
+## Setup on Windows
+
+Open PowerShell in the project folder:
+
+```powershell
+cd D:\SignalTrace
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
 ## Project layout
 
@@ -27,7 +41,8 @@ SignalTrace/
 │   ├── performance.py
 │   ├── storage.py
 │   ├── synthetic_data.py
-│   └── tracking.py
+│   ├── tracking.py
+│   └── validation.py
 ├── data/
 │   └── sample/
 │       ├── baseline.csv
