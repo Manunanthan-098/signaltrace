@@ -101,7 +101,13 @@ def test_save_analysis_migrates_database_and_keeps_old_history(
 
         new_rows = connection.execute(
             """
-            SELECT effect_size_measure, effect_size
+            SELECT
+                effect_size_measure,
+                effect_size,
+                psi,
+                psi_drift_detected,
+                jensen_shannon_divergence,
+                js_drift_detected
             FROM feature_drift
             WHERE run_id = ?
             """,
@@ -109,5 +115,9 @@ def test_save_analysis_migrates_database_and_keeps_old_history(
         ).fetchall()
 
     assert len(new_rows) == drift_results.height
-    assert all(measure is not None for measure, _ in new_rows)
-    assert all(value is not None for _, value in new_rows)
+    assert all(row[0] is not None for row in new_rows)
+    assert all(row[1] is not None for row in new_rows)
+    assert all(row[2] is not None for row in new_rows)
+    assert all(row[3] is False for row in new_rows)
+    assert all(row[4] is not None for row in new_rows)
+    assert all(row[5] is False for row in new_rows)

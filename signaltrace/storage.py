@@ -54,12 +54,15 @@ def save_analysis(
                 effect_size DOUBLE,
                 p_value DOUBLE NOT NULL,
                 adjusted_p_value DOUBLE NOT NULL,
-                drift_detected BOOLEAN NOT NULL
+                drift_detected BOOLEAN NOT NULL,
+                psi DOUBLE,
+                psi_drift_detected BOOLEAN,
+                jensen_shannon_divergence DOUBLE,
+                js_drift_detected BOOLEAN
             )
             """
         )
 
-        # Add these columns to an existing table while keeping its saved rows.
         existing_columns = {
             row[1]
             for row in connection.execute(
@@ -67,15 +70,21 @@ def save_analysis(
             ).fetchall()
         }
 
-        if "effect_size_measure" not in existing_columns:
-            connection.execute(
-                "ALTER TABLE feature_drift ADD COLUMN effect_size_measure VARCHAR"
-            )
+        new_columns = {
+            "effect_size_measure": "VARCHAR",
+            "effect_size": "DOUBLE",
+            "psi": "DOUBLE",
+            "psi_drift_detected": "BOOLEAN",
+            "jensen_shannon_divergence": "DOUBLE",
+            "js_drift_detected": "BOOLEAN",
+        }
 
-        if "effect_size" not in existing_columns:
-            connection.execute(
-                "ALTER TABLE feature_drift ADD COLUMN effect_size DOUBLE"
-            )
+        for column_name, column_type in new_columns.items():
+            if column_name not in existing_columns:
+                connection.execute(
+                    f"ALTER TABLE feature_drift "
+                    f"ADD COLUMN {column_name} {column_type}"
+                )
 
         connection.execute(
             """
@@ -113,6 +122,10 @@ def save_analysis(
                 row["p_value"],
                 row["adjusted_p_value"],
                 row["drift_detected"],
+                row.get("psi"),
+                row.get("psi_drift_detected"),
+                row.get("jensen_shannon_divergence"),
+                row.get("js_drift_detected"),
             )
             for row in drift_results.to_dicts()
         ]
@@ -129,9 +142,13 @@ def save_analysis(
                 effect_size,
                 p_value,
                 adjusted_p_value,
-                drift_detected
+                drift_detected,
+                psi,
+                psi_drift_detected,
+                jensen_shannon_divergence,
+                js_drift_detected
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             drift_rows,
         )

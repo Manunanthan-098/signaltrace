@@ -104,9 +104,11 @@ drift_col.metric(
 
 st.subheader("Feature drift results")
 st.caption(
-    "A drift flag uses an adjusted p-value below 0.05. "
-    "Effect size describes the magnitude of the distribution difference; "
-    "it is separate from the statistical drift flag."
+    "The statistical drift flag uses an adjusted p-value below 0.05. "
+    "PSI alerts use a default threshold of 0.20, and Jensen–Shannon alerts "
+    "use a default threshold of 0.10. These thresholds are configurable "
+    "starting points; interpret them in the context of your data. "
+    "Effect size describes the magnitude of the distribution difference."
 )
 st.dataframe(drift_results, use_container_width=True)
 
@@ -119,7 +121,9 @@ numeric_magnitudes = (
 
 if not numeric_magnitudes.is_empty():
     st.subheader("Numeric drift magnitude")
-    st.caption("KS distance ranges from 0 to 1; larger values indicate a bigger difference.")
+    st.caption(
+        "KS distance ranges from 0 to 1; larger values indicate a bigger difference."
+    )
     st.bar_chart(
         numeric_magnitudes,
         x="feature",
@@ -135,13 +139,49 @@ categorical_magnitudes = (
 
 if not categorical_magnitudes.is_empty():
     st.subheader("Categorical drift magnitude")
-    st.caption("Cramér’s V ranges from 0 to 1; larger values indicate a bigger difference.")
+    st.caption(
+        "Cramér’s V ranges from 0 to 1; larger values indicate a bigger difference."
+    )
     st.bar_chart(
         categorical_magnitudes,
         x="feature",
         y="effect_size",
     )
 
+psi_scores = (
+    drift_results
+    .select("feature", "psi")
+    .drop_nulls()
+)
+
+if not psi_scores.is_empty():
+    st.subheader("Population Stability Index (PSI)")
+    st.caption(
+        "PSI values at or above 0.20 trigger the default PSI drift flag."
+    )
+    st.bar_chart(
+        psi_scores,
+        x="feature",
+        y="psi",
+    )
+
+js_scores = (
+    drift_results
+    .select("feature", "jensen_shannon_divergence")
+    .drop_nulls()
+)
+
+if not js_scores.is_empty():
+    st.subheader("Jensen–Shannon divergence")
+    st.caption(
+        "Values at or above 0.10 trigger the default Jensen–Shannon drift flag."
+    )
+    st.bar_chart(
+        js_scores,
+        x="feature",
+        y="jensen_shannon_divergence",
+    )
+    
 st.subheader("Prediction quality")
 st.caption(
     "Current scores are shown below, with the change from the reference dataset. "

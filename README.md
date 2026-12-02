@@ -5,15 +5,17 @@ SignalTrace is a local dashboard for comparing reference and current model-predi
 ## Features
 
 - Compare numeric and categorical feature distributions.
-- Measure numeric drift with the Kolmogorov–Smirnov test and categorical drift with the chi-square test.
-- Adjust feature-test p-values with the Benjamini–Hochberg method.
-- Show drift magnitude with KS distance for numeric features and Cramér’s V for categorical features. These scores range from 0 to 1; larger values indicate a greater distribution difference.
+- Detect numeric drift using the Kolmogorov–Smirnov test, Population Stability Index (PSI), and Jensen–Shannon divergence.
+- Detect categorical drift using the chi-square test, PSI, and Jensen–Shannon divergence.
+- Adjust statistical-test p-values with the Benjamini–Hochberg method.
+- Show KS distance and Cramér’s V effect sizes, alongside PSI and Jensen–Shannon scores.
+- Flag PSI values at or above 0.20 and Jensen–Shannon values at or above 0.10 by default. These thresholds are set in `signaltrace/drift.py`.
 - Compare accuracy, precision, recall, F1 score, and ROC AUC.
 - Validate datasets before analysis.
 - Save analysis history in DuckDB.
 - Track metrics and drift reports in MLflow.
-- Download an analysis report as JSON.
-- Use the included sample data or upload two CSV files.
+- Download analysis reports as JSON.
+- Use included sample data or upload two CSV files.
 
 A drift flag indicates a statistically significant change based on the adjusted p-value. It does not, by itself, mean the model has failed. Drift magnitude describes the size of the distribution difference and should be interpreted alongside the feature and use case.
 
