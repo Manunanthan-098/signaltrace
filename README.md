@@ -16,6 +16,8 @@ SignalTrace is a local dashboard for comparing reference and current model-predi
 - Track metrics and drift reports in MLflow.
 - Download analysis reports as JSON.
 - Use included sample data or upload two CSV files.
+- Simulate sudden and gradual shifts, missing values, new categories, correlation changes, and concept drift.
+
 
 A drift flag indicates a statistically significant change based on the adjusted p-value. It does not, by itself, mean the model has failed. Drift magnitude describes the size of the distribution difference and should be interpreted alongside the feature and use case.
 

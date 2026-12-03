@@ -11,6 +11,7 @@ from signaltrace.performance import evaluate_predictions
 from signaltrace.storage import load_recent_analyses, save_analysis
 from signaltrace.tracking import log_analysis
 from signaltrace.validation import REQUIRED_COLUMNS, validate_dataset
+from signaltrace.synthetic_data import DRIFT_SCENARIOS, simulate_drift
 
 
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -36,7 +37,7 @@ with st.sidebar:
     st.header("Analysis inputs")
     data_source = st.radio(
         "Dataset source",
-        ["Sample data", "Upload CSV files"],
+        ["Sample data", "Drift simulation", "Upload CSV files"],
     )
 
     if data_source == "Upload CSV files":
@@ -53,6 +54,34 @@ with st.sidebar:
             + ", ".join(sorted(REQUIRED_COLUMNS))
         )
 
+    elif data_source == "Drift simulation":
+        scenario_labels = {
+            "sudden_shift": "Sudden feature shift",
+            "gradual_shift": "Gradual feature shift",
+            "missing_values": "Missing values",
+            "new_category": "New category",
+            "correlation_change": "Correlation change",
+            "concept_drift": "Concept drift (label relationship change)",
+        }
+        simulation_scenario = st.selectbox(
+            "Simulation scenario",
+            DRIFT_SCENARIOS,
+            format_func=lambda value: scenario_labels[value],
+        )
+        simulation_severity = st.slider(
+            "Severity",
+            min_value=0.0,
+            max_value=1.0,
+            value=0.5,
+            step=0.1,
+        )
+        simulation_seed = st.number_input(
+            "Random seed",
+            min_value=0,
+            value=123,
+            step=1,
+        )
+
 if data_source == "Sample data":
     try:
         baseline = pl.read_csv(SAMPLE_DIR / "baseline.csv")
@@ -60,6 +89,20 @@ if data_source == "Sample data":
     except Exception as error:
         st.error(f"Could not load sample data: {error}")
         st.stop()
+
+elif data_source == "Drift simulation":
+    try:
+        baseline = pl.read_csv(SAMPLE_DIR / "baseline.csv")
+        current = simulate_drift(
+            baseline,
+            simulation_scenario,
+            severity=simulation_severity,
+            seed=simulation_seed,
+        )
+    except Exception as error:
+        st.error(f"Could not create the drift simulation: {error}")
+        st.stop()
+
 else:
     if reference_file is None or current_file is None:
         st.info("Upload both CSV files to start an analysis.")
@@ -72,6 +115,7 @@ else:
         st.error(f"Could not read the uploaded CSV files: {error}")
         st.stop()
 
+        
 baseline, reference_errors = validate_dataset(baseline, "Reference")
 current, current_errors = validate_dataset(current, "Current")
 validation_errors = reference_errors + current_errors
