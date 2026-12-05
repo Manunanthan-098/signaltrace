@@ -183,3 +183,39 @@ def load_recent_analyses(limit: int = 20) -> pl.DataFrame:
             LIMIT {safe_limit}
             """
         ).pl()
+
+def load_drift_history(limit: int = 2000) -> pl.DataFrame:
+    if not DATABASE_PATH.exists():
+        return pl.DataFrame()
+
+    safe_limit = max(1, min(limit, 10000))
+
+    with duckdb.connect(
+        str(DATABASE_PATH),
+        read_only=True,
+    ) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute("SHOW TABLES").fetchall()
+        }
+
+        if "analysis_runs" not in tables or "feature_drift" not in tables:
+            return pl.DataFrame()
+
+        return connection.sql(
+            f"""
+            SELECT
+                analysis_runs.analyzed_at,
+                feature_drift.run_id,
+                feature_drift.feature,
+                feature_drift.feature_type,
+                feature_drift.effect_size,
+                feature_drift.psi,
+                feature_drift.jensen_shannon_divergence
+            FROM feature_drift
+            INNER JOIN analysis_runs
+                ON feature_drift.run_id = analysis_runs.run_id
+            ORDER BY analysis_runs.analyzed_at ASC
+            LIMIT {safe_limit}
+            """
+        ).pl()

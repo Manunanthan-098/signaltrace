@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import mlflow
+import mlflow.sklearn
 import polars as pl
 
 
@@ -19,6 +20,7 @@ def log_analysis(
     drift_results: pl.DataFrame,
     reference_rows: int,
     current_rows: int,
+    model=None,
 ) -> str:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     ARTIFACTS_PATH.mkdir(parents=True, exist_ok=True)
@@ -48,6 +50,7 @@ def log_analysis(
                 "numeric_drift_test": "Kolmogorov-Smirnov",
                 "categorical_drift_test": "Chi-square",
                 "p_value_correction": "Benjamini-Hochberg",
+                "model_trained": model is not None,
             }
         )
 
@@ -72,5 +75,11 @@ def log_analysis(
             {"features": drift_results.to_dicts()},
             "feature_drift.json",
         )
+
+        if model is not None:
+            mlflow.sklearn.log_model(
+                model,
+                name="baseline_model",
+            )
 
         return active_run.info.run_id

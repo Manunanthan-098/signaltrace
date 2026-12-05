@@ -50,3 +50,20 @@ def test_probability_outside_zero_to_one_is_reported():
     _, errors = validate_dataset(dataset, "Test")
 
     assert errors
+
+def test_dataset_without_prediction_columns_passes_when_predictions_are_optional():
+    dataset = make_dataset().drop(
+        "predicted_default",
+        "predicted_default_probability",
+    )
+
+    validated_dataset, errors = validate_dataset(
+        dataset,
+        "Test",
+        require_predictions=False,
+    )
+
+    assert errors == []
+    assert validated_dataset.height == 4
+    assert "predicted_default" not in validated_dataset.columns
+    assert "predicted_default_probability" not in validated_dataset.columns

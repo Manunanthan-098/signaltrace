@@ -1,25 +1,32 @@
 import polars as pl
 
 
-REQUIRED_COLUMNS = {
+BASE_REQUIRED_COLUMNS = {
     "credit_score",
     "monthly_income",
     "debt_to_income",
     "employment_type",
-    "predicted_default_probability",
-    "predicted_default",
     "actual_default",
 }
 
-NUMERIC_COLUMNS = [
+PREDICTION_COLUMNS = {
+    "predicted_default_probability",
+    "predicted_default",
+}
+
+# Full schema used by the existing prediction-based workflow and upload help.
+REQUIRED_COLUMNS = BASE_REQUIRED_COLUMNS | PREDICTION_COLUMNS
+
+BASE_NUMERIC_COLUMNS = [
     "credit_score",
     "monthly_income",
     "debt_to_income",
-    "predicted_default_probability",
-    "predicted_default",
     "actual_default",
 ]
-
+PREDICTION_NUMERIC_COLUMNS = [
+    "predicted_default_probability",
+    "predicted_default",
+]
 BINARY_COLUMNS = [
     "predicted_default",
     "actual_default",
@@ -29,22 +36,34 @@ BINARY_COLUMNS = [
 def validate_dataset(
     data: pl.DataFrame,
     name: str,
+    *,
+    require_predictions: bool = True,
 ) -> tuple[pl.DataFrame, list[str]]:
     errors = []
 
     if data.is_empty():
         return data, [f"{name} dataset has no rows."]
 
-    missing_columns = sorted(REQUIRED_COLUMNS.difference(data.columns))
+    required_columns = set(BASE_REQUIRED_COLUMNS)
+    if require_predictions:
+        required_columns |= PREDICTION_COLUMNS
+
+    missing_columns = sorted(required_columns.difference(data.columns))
     if missing_columns:
         return data, [
             f"{name} dataset is missing columns: "
             + ", ".join(missing_columns)
         ]
 
+    numeric_columns = [
+        column
+        for column in BASE_NUMERIC_COLUMNS + PREDICTION_NUMERIC_COLUMNS
+        if column in data.columns
+    ]
+
     normalized = data
 
-    for column in NUMERIC_COLUMNS:
+    for column in numeric_columns:
         original_values = normalized[column]
         converted_values = original_values.cast(
             pl.Float64,
@@ -66,7 +85,7 @@ def validate_dataset(
     if errors:
         return normalized, errors
 
-    for column in NUMERIC_COLUMNS:
+    for column in numeric_columns:
         values = normalized[column]
 
         if values.null_count() > 0:
@@ -93,8 +112,10 @@ def validate_dataset(
     }
 
     for column, (minimum, maximum) in allowed_ranges.items():
-        values = normalized[column]
+        if column not in normalized.columns:
+            continue
 
+        values = normalized[column]
         if values.min() < minimum or values.max() > maximum:
             errors.append(
                 f"{name} column '{column}' must be between "
@@ -107,6 +128,9 @@ def validate_dataset(
         )
 
     for column in BINARY_COLUMNS:
+        if column not in normalized.columns:
+            continue
+
         labels = set(normalized[column].unique().to_list())
         invalid_labels = labels.difference({0.0, 1.0})
 
