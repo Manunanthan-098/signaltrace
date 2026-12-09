@@ -4,6 +4,7 @@ import polars as pl
 from signaltrace import storage
 from signaltrace.drift import compare_distributions
 from signaltrace.performance import evaluate_predictions
+from signaltrace.correlation import compare_correlations
 
 
 def make_dataset() -> pl.DataFrame:
@@ -65,6 +66,7 @@ def test_save_analysis_migrates_database_and_keeps_old_history(
 
     dataset = make_dataset()
     drift_results = compare_distributions(dataset, dataset)
+    correlation_results = compare_correlations(dataset, dataset)
     performance = evaluate_predictions(dataset)
 
     new_run_id = storage.save_analysis(
@@ -73,6 +75,7 @@ def test_save_analysis_migrates_database_and_keeps_old_history(
         current_performance=performance,
         reference_rows=dataset.height,
         current_rows=dataset.height,
+        correlation_results=correlation_results,
     )
 
     recent_runs = storage.load_recent_analyses()
@@ -114,6 +117,20 @@ def test_save_analysis_migrates_database_and_keeps_old_history(
             [new_run_id],
         ).fetchall()
 
+        saved_correlations = connection.execute(
+            """
+            SELECT
+                feature_pair,
+                absolute_change,
+                p_value,
+                adjusted_p_value,
+                drift_detected
+            FROM correlation_drift
+            WHERE run_id = ?
+            """,
+            [new_run_id],
+        ).fetchall()
+
     assert len(new_rows) == drift_results.height
     assert all(row[0] is not None for row in new_rows)
     assert all(row[1] is not None for row in new_rows)
@@ -121,3 +138,13 @@ def test_save_analysis_migrates_database_and_keeps_old_history(
     assert all(row[3] is False for row in new_rows)
     assert all(row[4] is not None for row in new_rows)
     assert all(row[5] is False for row in new_rows)
+
+    assert len(saved_correlations) == correlation_results.height
+    assert all(row[0] for row in saved_correlations)
+    assert all(row[1] == 0.0 for row in saved_correlations)
+    assert all(row[2] == 1.0 for row in saved_correlations)
+    assert all(row[3] == 1.0 for row in saved_correlations)
+    assert all(row[4] is False for row in saved_correlations)
+
+    correlation_history = storage.load_correlation_history()
+    assert correlation_history.height == correlation_results.height

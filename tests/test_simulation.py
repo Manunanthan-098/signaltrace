@@ -1,11 +1,13 @@
 import polars as pl
 import pytest
 
+from signaltrace.correlation import compare_correlations
 from signaltrace.synthetic_data import (
     DRIFT_SCENARIOS,
     create_dataset,
     simulate_drift,
 )
+
 
 
 @pytest.mark.parametrize("scenario", DRIFT_SCENARIOS)
@@ -74,3 +76,21 @@ def test_severity_outside_zero_to_one_is_rejected():
 
     with pytest.raises(ValueError, match="severity"):
         simulate_drift(reference, "sudden_shift", severity=1.5)
+
+
+def test_correlation_change_scenario_is_detected():
+    reference = create_dataset(500, seed=42, shifted=False)
+
+    simulated = simulate_drift(
+        reference,
+        "correlation_change",
+        severity=1.0,
+        seed=7,
+    )
+    results = compare_correlations(reference, simulated)
+
+    changed_pair = results.filter(
+        pl.col("feature_pair") == "credit_score vs monthly_income"
+    )
+    assert changed_pair.height == 1
+    assert changed_pair["drift_detected"][0]

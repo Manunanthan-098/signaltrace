@@ -21,6 +21,7 @@ def log_analysis(
     reference_rows: int,
     current_rows: int,
     model=None,
+    correlation_results: pl.DataFrame | None = None,
 ) -> str:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     ARTIFACTS_PATH.mkdir(parents=True, exist_ok=True)
@@ -50,6 +51,7 @@ def log_analysis(
                 "numeric_drift_test": "Kolmogorov-Smirnov",
                 "categorical_drift_test": "Chi-square",
                 "p_value_correction": "Benjamini-Hochberg",
+                "correlation_test": "Pearson correlation difference (Fisher z)",
                 "model_trained": model is not None,
             }
         )
@@ -70,11 +72,27 @@ def log_analysis(
         )
         metrics["features_checked"] = float(drift_results.height)
 
+        if correlation_results is not None:
+            metrics["correlation_pairs_checked"] = float(
+                correlation_results.height
+            )
+            metrics["correlation_pairs_drifted"] = float(
+                correlation_results.filter(
+                    pl.col("drift_detected")
+                ).height
+            )
+
         mlflow.log_metrics(metrics)
         mlflow.log_dict(
             {"features": drift_results.to_dicts()},
             "feature_drift.json",
         )
+
+        if correlation_results is not None:
+            mlflow.log_dict(
+                {"feature_pairs": correlation_results.to_dicts()},
+                "correlation_drift.json",
+            )
 
         if model is not None:
             mlflow.sklearn.log_model(

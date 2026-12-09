@@ -8,7 +8,7 @@ SignalTrace compares a reference dataset with current or simulated data. It repo
 
 1. **Choose the data source:** use included sample data, simulate drift, or upload reference and current CSV files.
 2. **Validate the datasets:** check required columns, types, ranges, labels, and missing values.
-3. **Compare feature distributions:** use KS for numeric features and chi-square for categorical features. PSI and Jensen–Shannon divergence provide additional distribution-distance scores.
+3. **Compare features:** use KS for numeric distributions, chi-square for categorical distributions, PSI and Jensen–Shannon divergence for distribution distances, and pairwise Pearson correlations with Fisher’s z tests for numeric relationship changes. Apply Benjamini–Hochberg correction to the statistical-test p-values.
 4. **Evaluate prediction quality:** use existing CSV predictions or train a logistic-regression baseline on the reference data. The baseline is evaluated on a holdout split; current performance is measured on the current dataset.
 5. **Show results:** display feature drift scores, performance metrics, and historical trends in Streamlit.
 6. **Save the analysis:** store run metrics and feature results in DuckDB and log metrics, reports, and trained models to MLflow.
@@ -20,6 +20,7 @@ SignalTrace compares a reference dataset with current or simulated data. It repo
 | `app.py` | Streamlit user interface and analysis workflow |
 | `signaltrace/validation.py` | Dataset schema and value validation |
 | `signaltrace/drift.py` | Feature distribution comparisons and drift scores |
+| `signaltrace/correlation.py` | Pairwise numeric correlation comparison |
 | `signaltrace/performance.py` | Baseline model training and prediction metrics |
 | `signaltrace/synthetic_data.py` | Sample dataset creation and drift scenario simulation |
 | `signaltrace/storage.py` | DuckDB analysis history |

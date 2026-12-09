@@ -16,6 +16,7 @@ def save_analysis(
     current_performance: dict[str, float],
     reference_rows: int,
     current_rows: int,
+    correlation_results: pl.DataFrame | None = None,
 ) -> str:
     DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
     run_id = str(uuid4())
@@ -88,6 +89,21 @@ def save_analysis(
 
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS correlation_drift (
+                run_id VARCHAR NOT NULL,
+                feature_pair VARCHAR NOT NULL,
+                reference_correlation DOUBLE NOT NULL,
+                current_correlation DOUBLE NOT NULL,
+                absolute_change DOUBLE NOT NULL,
+                p_value DOUBLE NOT NULL,
+                adjusted_p_value DOUBLE NOT NULL,
+                drift_detected BOOLEAN NOT NULL
+            )
+            """
+        )
+
+        connection.execute(
+            """
             INSERT INTO analysis_runs VALUES (
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             )
@@ -153,6 +169,38 @@ def save_analysis(
             drift_rows,
         )
 
+        if correlation_results is not None and not correlation_results.is_empty():
+            correlation_rows = [
+                (
+                    run_id,
+                    row["feature_pair"],
+                    row["reference_correlation"],
+                    row["current_correlation"],
+                    row["absolute_change"],
+                    row["p_value"],
+                    row["adjusted_p_value"],
+                    row["drift_detected"],
+                )
+                for row in correlation_results.to_dicts()
+            ]
+
+            connection.executemany(
+                """
+                INSERT INTO correlation_drift (
+                    run_id,
+                    feature_pair,
+                    reference_correlation,
+                    current_correlation,
+                    absolute_change,
+                    p_value,
+                    adjusted_p_value,
+                    drift_detected
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                correlation_rows,
+            )
+
     return run_id
 
 
@@ -183,6 +231,7 @@ def load_recent_analyses(limit: int = 20) -> pl.DataFrame:
             LIMIT {safe_limit}
             """
         ).pl()
+
 
 def load_drift_history(limit: int = 2000) -> pl.DataFrame:
     if not DATABASE_PATH.exists():
@@ -215,6 +264,44 @@ def load_drift_history(limit: int = 2000) -> pl.DataFrame:
             FROM feature_drift
             INNER JOIN analysis_runs
                 ON feature_drift.run_id = analysis_runs.run_id
+            ORDER BY analysis_runs.analyzed_at ASC
+            LIMIT {safe_limit}
+            """
+        ).pl()
+
+
+def load_correlation_history(limit: int = 2000) -> pl.DataFrame:
+    if not DATABASE_PATH.exists():
+        return pl.DataFrame()
+
+    safe_limit = max(1, min(limit, 10000))
+
+    with duckdb.connect(
+        str(DATABASE_PATH),
+        read_only=True,
+    ) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute("SHOW TABLES").fetchall()
+        }
+
+        if "analysis_runs" not in tables or "correlation_drift" not in tables:
+            return pl.DataFrame()
+
+        return connection.sql(
+            f"""
+            SELECT
+                analysis_runs.analyzed_at,
+                correlation_drift.run_id,
+                correlation_drift.feature_pair,
+                correlation_drift.reference_correlation,
+                correlation_drift.current_correlation,
+                correlation_drift.absolute_change,
+                correlation_drift.adjusted_p_value,
+                correlation_drift.drift_detected
+            FROM correlation_drift
+            INNER JOIN analysis_runs
+                ON correlation_drift.run_id = analysis_runs.run_id
             ORDER BY analysis_runs.analyzed_at ASC
             LIMIT {safe_limit}
             """

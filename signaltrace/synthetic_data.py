@@ -195,14 +195,23 @@ def simulate_drift(
         )
 
     elif scenario == "correlation_change":
-        values = simulated["monthly_income"].to_numpy().copy()
-        shuffled_values = rng.permutation(values)
-        rows_to_change = rng.choice(
-            row_count,
-            size=change_count,
-            replace=False,
-        )
-        values[rows_to_change] = shuffled_values[rows_to_change]
+        income = simulated["monthly_income"].to_numpy().copy()
+        credit = simulated["credit_score"].to_numpy()
+
+        target_income = np.empty_like(income)
+        target_income[np.argsort(credit)] = np.sort(income)
+
+        values = income.copy()
+        change_count = int(row_count * severity)
+
+        if change_count > 0:
+            rows_to_change = rng.choice(
+                row_count,
+                size=change_count,
+                replace=False,
+            )
+            values[rows_to_change] = target_income[rows_to_change]
+
         simulated = simulated.with_columns(
             pl.Series("monthly_income", values)
         )

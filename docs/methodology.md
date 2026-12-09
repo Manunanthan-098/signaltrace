@@ -53,4 +53,4 @@ Before analysis, SignalTrace checks required columns, numeric values, missing va
 
 SignalTrace can generate controlled examples of sudden shifts, gradual shifts, missing values, new categories, correlation changes, and concept drift. Concept-drift simulation changes some actual labels while leaving the features unchanged.
 
-The correlation-change scenario alters relationships between features. The current drift engine compares individual feature distributions, so it may not flag a correlation change when each feature’s individual distribution remains similar. Treat that scenario as a demonstration of a limitation until a multivariate drift detector is added.
+The correlation-change scenario alters relationships between features. SignalTrace detects pairwise linear correlation changes among numeric features using Pearson correlations, Fisher’s z test, and Benjamini–Hochberg correction. Pairs with constant values are skipped, and each dataset needs at least four complete rows for a pair. This detector does not capture every nonlinear or multivariate relationship change. A correlation alert alone does not mean model performance has degraded.

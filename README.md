@@ -18,6 +18,7 @@ SignalTrace is a local dashboard for comparing reference and current model-predi
 - Use included sample data or upload two CSV files.
 - Simulate sudden and gradual shifts, missing values, new categories, correlation changes, and concept drift.
 - Train a logistic-regression baseline model, evaluate it on held-out reference data and current data, and track it in MLflow.
+- Detect pairwise numeric correlation drift using Fisher’s z test with Benjamini–Hochberg correction.
 
 A drift flag indicates a statistically significant change based on the adjusted p-value. It does not, by itself, mean the model has failed. Drift magnitude describes the size of the distribution difference and should be interpreted alongside the feature and use case.
 
@@ -79,6 +80,7 @@ SignalTrace/
 │   └── methodology.md
 ├── signaltrace/
 │   ├── drift.py
+|   ├── corrrelation.py
 │   ├── performance.py
 │   ├── storage.py
 │   ├── synthetic_data.py

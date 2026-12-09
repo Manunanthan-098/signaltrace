@@ -7,12 +7,14 @@ import polars as pl
 import streamlit as st
 
 from signaltrace.drift import compare_distributions
+from signaltrace.correlation import compare_correlations
 from signaltrace.performance import (
     evaluate_model,
     evaluate_predictions,
     train_baseline_model,
 )
 from signaltrace.storage import (
+    load_correlation_history,
     load_drift_history,
     load_recent_analyses,
     save_analysis,
@@ -162,6 +164,7 @@ baseline_model = None
 
 try:
     drift_results = compare_distributions(baseline, current)
+    correlation_results = compare_correlations(baseline, current)
 
     if prediction_mode == "Train baseline model":
         baseline_model, reference_performance = train_baseline_model(baseline)
@@ -265,6 +268,25 @@ if not js_scores.is_empty():
         x="feature",
         y="jensen_shannon_divergence",
     )
+
+st.subheader("Feature correlation drift")
+
+if correlation_results.is_empty():
+    st.info("No usable numeric feature pairs were available for correlation comparison.")
+else:
+    correlation_drift_count = correlation_results.filter(
+        pl.col("drift_detected")
+    ).height
+
+    if correlation_drift_count > 0:
+        st.warning(
+            f"Correlation drift detected in "
+            f"{correlation_drift_count} feature pair(s)."
+        )
+    else:
+        st.success("No statistically significant correlation drift detected.")
+
+    st.dataframe(correlation_results, use_container_width=True)
     
 st.subheader("Prediction quality")
 st.caption(
@@ -302,6 +324,7 @@ report = {
     "reference_rows": baseline.height,
     "current_rows": current.height,
     "drift_results": drift_results.to_dicts(),
+    "correlation_drift_results": correlation_results.to_dicts(),
     "reference_performance": reference_performance,
     "current_performance": current_performance,
     "performance_delta": {
@@ -331,6 +354,7 @@ if st.button("Save this analysis to history"):
             current_performance=current_performance,
             reference_rows=baseline.height,
             current_rows=current.height,
+            correlation_results=correlation_results,
         )
         st.session_state["last_saved_run_id"] = run_id
     except Exception as error:
@@ -346,6 +370,7 @@ if st.button("Save this analysis to history"):
                 reference_rows=baseline.height,
                 current_rows=current.height,
                 model=baseline_model,
+                correlation_results=correlation_results,
             )
             st.session_state["last_mlflow_run_id"] = mlflow_run_id
         except Exception as error:
@@ -435,6 +460,17 @@ try:
                 x="analyzed_at",
                 y="jensen_shannon_divergence",
                 color="feature",
+            )
+
+        correlation_history = load_correlation_history()
+
+        if not correlation_history.is_empty():
+            st.subheader("Historical correlation changes")
+            st.line_chart(
+                correlation_history,
+                x="analyzed_at",
+                y="absolute_change",
+                color="feature_pair",
             )
 
 except Exception as error:
